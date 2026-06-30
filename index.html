@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>WebAR - 日本語の文字を浮かせる</title>
+
+  <!-- A-Frame（3Dの土台）と MindAR の顔トラッキング -->
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-face-aframe.prod.js"></script>
+
+  <script>
+    // 日本語をキャンバスに描いて、それを板に貼る自作部品（標準フォントは日本語が出ないため）
+    AFRAME.registerComponent('jp-text', {
+      schema: {
+        value: { type: 'string', default: 'テキスト' },
+        color: { type: 'color', default: '#ffcf6b' },
+        height: { type: 'number', default: 0.2 }   // 文字の高さ（世界座標）
+      },
+      init: function () {
+        const text = this.data.value;
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        const fontSize = 180;
+        const family = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif';
+        const font = 'bold ' + fontSize + 'px ' + family;
+
+        // 文字幅を測ってキャンバスサイズを決める
+        ctx.font = font;
+        const pad = 50;
+        const w = Math.ceil(ctx.measureText(text).width) + pad * 2;
+        const h = fontSize + pad * 2;
+        canvas.width = w; canvas.height = h;
+
+        // サイズ変更で設定が消えるので描画設定をやり直す
+        ctx.font = font;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        // 読みやすいよう黒フチ＋本体色
+        ctx.lineWidth = 14;
+        ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+        ctx.strokeText(text, w / 2, h / 2);
+        ctx.fillStyle = this.data.color;
+        ctx.fillText(text, w / 2, h / 2);
+
+        // キャンバスをテクスチャにして板に貼る
+        const texture = new THREE.CanvasTexture(canvas);
+        if (THREE.SRGBColorSpace) texture.colorSpace = THREE.SRGBColorSpace;
+        const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true });
+        const aspect = w / h;
+        const ht = this.data.height;
+        const geometry = new THREE.PlaneGeometry(ht * aspect, ht);
+        this.el.setObject3D('mesh', new THREE.Mesh(geometry, material));
+      }
+    });
+  </script>
+
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
+    #info {
+      position: fixed; left: 12px; right: 12px; bottom: 14px; z-index: 10;
+      background: rgba(17, 22, 30, 0.82); color: #fff;
+      padding: 12px 14px; border-radius: 12px;
+      font-size: 13px; line-height: 1.6; backdrop-filter: blur(6px);
+    }
+    #info b { color: #ffcf6b; }
+    #info small { color: #9fb0c3; }
+  </style>
+</head>
+<body>
+
+  <div id="info">
+    <b>インカメラ</b>に顔を映すと、頭の上に「Tokyo DisneySea」が浮かびます。<br>
+    <small>マーカー不要・スマホ1台でOK。明るい場所で顔全体を映してください。</small>
+  </div>
+
+  <a-scene
+    mindar-face
+    embedded
+    vr-mode-ui="enabled: false"
+    device-orientation-permission-ui="enabled: false"
+    renderer="colorManagement: true; physicallyCorrectLights"
+    color-space="sRGB">
+
+    <a-camera active="false" position="0 0 0"></a-camera>
+
+    <!-- anchorIndex: 10 は「おでこ〜頭上」あたり -->
+    <a-entity mindar-face-target="anchorIndex: 10">
+
+      <!-- 浮かぶ日本語文字。value を書き換えれば別の言葉にできます -->
+      <a-entity position="0 0.3 0"
+        animation="property: position; to: 0 0.38 0; dir: alternate; loop: true; dur: 1500; easing: easeInOutSine">
+        <a-entity jp-text="value: Tokyo DisneySea; color: #ffcf6b; height: 0.16"></a-entity>
+      </a-entity>
+
+      <!-- 飾りのリング（要らなければ消してOK） -->
+      <a-torus
+        color="#3fb6a8"
+        radius="0.12" radius-tubular="0.012"
+        position="0 0.2 0"
+        animation="property: rotation; to: 0 360 0; loop: true; dur: 4000; easing: linear">
+      </a-torus>
+
+    </a-entity>
+  </a-scene>
+
+</body>
+</html>
