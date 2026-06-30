@@ -3,106 +3,107 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <title>WebAR - 日本語の文字を浮かせる</title>
+  <title>WebAR - 景色に文字を浮かせる（ロケーションベース）</title>
 
-  <!-- A-Frame（3Dの土台）と MindAR の顔トラッキング -->
-  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-face-aframe.prod.js"></script>
-
-  <script>
-    // 日本語をキャンバスに描いて、それを板に貼る自作部品（標準フォントは日本語が出ないため）
-    AFRAME.registerComponent('jp-text', {
-      schema: {
-        value: { type: 'string', default: 'テキスト' },
-        color: { type: 'color', default: '#ffcf6b' },
-        height: { type: 'number', default: 0.2 }   // 文字の高さ（世界座標）
-      },
-      init: function () {
-        const text = this.data.value;
-        const canvas = document.createElement('canvas');
-        const ctx = canvas.getContext('2d');
-        const fontSize = 180;
-        const family = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif';
-        const font = 'bold ' + fontSize + 'px ' + family;
-
-        // 文字幅を測ってキャンバスサイズを決める
-        ctx.font = font;
-        const pad = 50;
-        const w = Math.ceil(ctx.measureText(text).width) + pad * 2;
-        const h = fontSize + pad * 2;
-        canvas.width = w; canvas.height = h;
-
-        // サイズ変更で設定が消えるので描画設定をやり直す
-        ctx.font = font;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        // 読みやすいよう黒フチ＋本体色
-        ctx.lineWidth = 14;
-        ctx.strokeStyle = 'rgba(0,0,0,0.55)';
-        ctx.strokeText(text, w / 2, h / 2);
-        ctx.fillStyle = this.data.color;
-        ctx.fillText(text, w / 2, h / 2);
-
-        // キャンバスをテクスチャにして板に貼る
-        const texture = new THREE.CanvasTexture(canvas);
-        if (THREE.SRGBColorSpace) texture.colorSpace = THREE.SRGBColorSpace;
-        const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true });
-        const aspect = w / h;
-        const ht = this.data.height;
-        const geometry = new THREE.PlaneGeometry(ht * aspect, ht);
-        this.el.setObject3D('mesh', new THREE.Mesh(geometry, material));
-      }
-    });
-  </script>
+  <!-- A-Frame 1.6.0 ＋ AR.js ロケーションベース（公式の最新構成） -->
+  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+  <script src="https://unpkg.com/aframe-look-at-component@1.0.0/dist/aframe-look-at-component.min.js"></script>
+  <script src="https://raw.githack.com/AR-js-org/AR.js/3.4.7/three.js/build/ar-threex-location-only.js"></script>
+  <script src="https://raw.githack.com/AR-js-org/AR.js/3.4.7/aframe/build/aframe-ar.js"></script>
 
   <style>
-    body { margin: 0; font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000;
+      font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
+    #status {
+      position: fixed; top: 10px; left: 10px; right: 10px; z-index: 30;
+      background: rgba(17,22,30,0.85); color: #fff; font-size: 13px;
+      padding: 10px 12px; border-radius: 10px; line-height: 1.5; }
+    #status b { color: #ffcf6b; }
+    #start {
+      position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%);
+      z-index: 40; background: #ffcf6b; color: #11161e; border: none;
+      padding: 16px 26px; border-radius: 999px; font-size: 16px; font-weight: 700; }
     #info {
-      position: fixed; left: 12px; right: 12px; bottom: 14px; z-index: 10;
-      background: rgba(17, 22, 30, 0.82); color: #fff;
-      padding: 12px 14px; border-radius: 12px;
-      font-size: 13px; line-height: 1.6; backdrop-filter: blur(6px);
-    }
-    #info b { color: #ffcf6b; }
+      position: fixed; left: 12px; right: 12px; bottom: 110px; z-index: 30;
+      background: rgba(17,22,30,0.82); color: #fff; padding: 12px 14px;
+      border-radius: 12px; font-size: 13px; line-height: 1.6; }
     #info small { color: #9fb0c3; }
   </style>
 </head>
 <body>
 
-  <div id="info">
-    <b>インカメラ</b>に顔を映すと、頭の上に「Tokyo DisneySea」が浮かびます。<br>
-    <small>マーカー不要・スマホ1台でOK。明るい場所で顔全体を映してください。</small>
-  </div>
+  <div id="status">準備中… <b>下の「スタート」を押してください</b></div>
+  <div id="info">外向きカメラで景色を映し、空中に「Tokyo DisneySea」を浮かべます。<br>
+    <small>スタート後、スマホを左右にゆっくり回すと、いろんな方向に文字が見えます。屋外だと安定します。</small></div>
+  <button id="start">▶ スタート（カメラ・位置情報を使う）</button>
 
   <a-scene
-    mindar-face
-    embedded
     vr-mode-ui="enabled: false"
-    device-orientation-permission-ui="enabled: false"
-    renderer="colorManagement: true; physicallyCorrectLights"
-    color-space="sRGB">
+    arjs="sourceType: webcam; videoTexture: true; debugUIEnabled: false"
+    renderer="antialias: true; alpha: true">
 
-    <a-camera active="false" position="0 0 0"></a-camera>
-
-    <!-- anchorIndex: 10 は「おでこ〜頭上」あたり -->
-    <a-entity mindar-face-target="anchorIndex: 10">
-
-      <!-- 浮かぶ日本語文字。value を書き換えれば別の言葉にできます -->
-      <a-entity position="0 0.3 0"
-        animation="property: position; to: 0 0.38 0; dir: alternate; loop: true; dur: 1500; easing: easeInOutSine">
-        <a-entity jp-text="value: Tokyo DisneySea; color: #ffcf6b; height: 0.16"></a-entity>
-      </a-entity>
-
-      <!-- 飾りのリング（要らなければ消してOK） -->
-      <a-torus
-        color="#3fb6a8"
-        radius="0.12" radius-tubular="0.012"
-        position="0 0.2 0"
-        animation="property: rotation; to: 0 360 0; loop: true; dur: 4000; easing: linear">
-      </a-torus>
-
-    </a-entity>
+    <a-camera gps-new-camera="gpsMinDistance: 5"></a-camera>
+    <a-entity id="places"></a-entity>
   </a-scene>
 
+  <script>
+    var TEXT = "Tokyo DisneySea";
+    var statusEl = document.getElementById('status');
+    function setStatus(t){ statusEl.innerHTML = t; }
+    window.addEventListener('error', function (e) { setStatus('<b>エラー:</b> ' + (e.message || e.type)); });
+
+    // 現在地のまわり8方向に文字を置く（どちらを向いても見えるように）
+    function placeAround(lat, lon) {
+      var places = document.getElementById('places');
+      var dirs = [[0.00015,0],[-0.00015,0],[0,0.00018],[0,-0.00018],
+                  [0.0001,0.00012],[0.0001,-0.00012],[-0.0001,0.00012],[-0.0001,-0.00012]];
+      dirs.forEach(function (d) {
+        var t = document.createElement('a-text');
+        t.setAttribute('value', TEXT);
+        t.setAttribute('color', '#ffcf6b');
+        t.setAttribute('align', 'center');
+        t.setAttribute('scale', '18 18 18');
+        t.setAttribute('look-at', '[gps-new-camera]');
+        t.setAttribute('gps-new-entity-place', 'latitude: ' + (lat + d[0]) + '; longitude: ' + (lon + d[1]));
+        places.appendChild(t);
+      });
+    }
+
+    // GPSが取れない時の簡易モード：カメラの前に文字を固定（景色の上に出る）
+    function fallbackFront() {
+      var cam = document.querySelector('a-camera');
+      var t = document.createElement('a-text');
+      t.setAttribute('value', TEXT);
+      t.setAttribute('color', '#ffcf6b');
+      t.setAttribute('align', 'center');
+      t.setAttribute('position', '0 0 -3');
+      t.setAttribute('scale', '3 3 3');
+      cam.appendChild(t);
+    }
+
+    document.getElementById('start').addEventListener('click', async function () {
+      this.disabled = true;
+      setStatus('権限を確認中…（カメラ・位置情報・モーションを「許可」してください）');
+      // iOS：モーション/方位センサーの許可
+      try {
+        if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') {
+          await DeviceOrientationEvent.requestPermission();
+        }
+      } catch (e) {}
+      // 現在地を取得して文字を配置
+      if (!navigator.geolocation) { setStatus('位置情報が使えないため簡易モードにします'); fallbackFront(); this.style.display='none'; return; }
+      var btn = this;
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        placeAround(pos.coords.latitude, pos.coords.longitude);
+        setStatus('OK！<b>スマホを左右に回して</b>空中の文字を探してください');
+        btn.style.display = 'none';
+        setTimeout(function(){ statusEl.style.display='none'; }, 6000);
+      }, function (err) {
+        setStatus('位置情報が取れないため簡易モードにします（' + err.message + '）');
+        fallbackFront();
+        btn.style.display = 'none';
+      }, { enableHighAccuracy: true, timeout: 10000 });
+    });
+  </script>
 </body>
 </html>
